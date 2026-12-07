@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071329">
+  <meta name="description" content="A quiet, private writing space that saves your text in this browser.">
+  <title>Text Page — A quiet place to write</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink: '#071329',
+            panel: '#0d1d37',
+            line: '#1d3150',
+            aqua: '#78dce8'
+          },
+          boxShadow: {
+            panel: '0 24px 80px rgba(0, 0, 0, .32)'
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="min-h-screen bg-ink text-slate-100 antialiased">
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+
+  <div class="relative mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-5 sm:px-8 sm:py-8">
+    <header class="flex items-center justify-between gap-4">
+      <a class="flex items-center gap-3 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-aqua" href="./" aria-label="Text Page home">
+        <span class="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-300/20 bg-sky-300/10 text-lg font-semibold text-aqua">T</span>
+        <span>
+          <span class="block text-sm font-semibold tracking-wide text-white">Text Page</span>
+          <span class="block text-xs text-slate-400">A quiet place to write</span>
+        </span>
+      </a>
+      <div class="flex items-center gap-2 rounded-full border border-line bg-panel/80 px-3 py-2 text-xs text-slate-300 shadow-lg shadow-black/10" role="status" aria-live="polite">
+        <span id="save-dot" class="h-2 w-2 rounded-full bg-emerald-400"></span>
+        <span id="save-status">Saved on this device</span>
+      </div>
+    </header>
+
+    <main class="flex flex-1 flex-col justify-center py-8 sm:py-12">
+      <section class="mx-auto w-full max-w-4xl">
+        <div class="mb-6 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+          <div>
+            <p class="mb-3 text-xs font-semibold uppercase tracking-[.22em] text-sky-300">Your private writing space</p>
+            <h1 class="text-3xl font-semibold tracking-tight text-white sm:text-4xl">Make room for a thought.</h1>
+            <p class="mt-2 max-w-xl text-sm leading-6 text-slate-400 sm:text-base">A simple page for notes, drafts, and everything you want to get down.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="download-button" class="action-button" type="button" title="Download your writing as a text file">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Download .txt
+            </button>
+            <button id="clear-button" class="action-button action-button-muted" type="button" title="Clear saved writing">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-hidden rounded-2xl border border-line bg-panel/90 shadow-panel backdrop-blur-xl">
+          <div class="flex items-center justify-between border-b border-line px-5 py-3.5 sm:px-7">
+            <div class="flex items-center gap-2 text-xs font-medium text-slate-300">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" class="h-4 w-4 text-sky-300"><path d="M7 3.75h7l5 5v11.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 4v5h5M8.5 13h7M8.5 16.5h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              Untitled note
+            </div>
+            <span class="text-xs text-slate-500">Only you can see this browser’s saved text</span>
+          </div>
+          <label class="sr-only" for="editor">Your note</label>
+          <textarea id="editor" class="block min-h-[48vh] w-full resize-y bg-transparent px-5 py-6 text-[16px] leading-8 text-slate-100 outline-none placeholder:text-slate-500 focus:ring-0 sm:min-h-[52vh] sm:px-7 sm:py-8 sm:text-lg" placeholder="Start wherever you are…" spellcheck="true"></textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3.5 text-xs text-slate-400 sm:px-7">
+            <span id="writing-count">0 words · 0 characters</span>
+            <span><kbd>⌘</kbd><span class="mx-1">/</span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd> to clear</span>
+          </div>
+        </div>
+        <p class="mt-4 text-center text-xs leading-5 text-slate-500">Your writing is saved locally in this browser. It isn’t sent to a server.</p>
+      </section>
+    </main>
+
+    <footer class="flex items-center justify-between border-t border-white/5 pt-4 text-xs text-slate-500">
+      <span>Write at your own pace.</span>
+      <span>Text Page</span>
+    </footer>
+  </div>
+
+  <script>
+    const editor = document.getElementById('editor');
+    const saveStatus = document.getElementById('save-status');
+    const saveDot = document.getElementById('save-dot');
+    const writingCount = document.getElementById('writing-count');
+    const storageKey = 'textContent';
+    let saveTimer;
+
+    function updateCount() {
+      const value = editor.value;
+      const words = value.trim() ? value.trim().split(/\s+/u).length : 0;
+      writingCount.textContent = `${words} ${words === 1 ? 'word' : 'words'} · ${value.length} ${value.length === 1 ? 'character' : 'characters'}`;
+    }
+
+    function setSaveState(label, color) {
+      saveStatus.textContent = label;
+      saveDot.className = `h-2 w-2 rounded-full ${color}`;
+    }
+
+    try {
+      editor.value = localStorage.getItem(storageKey) || '';
+      updateCount();
+    } catch {
+      setSaveState('Browser storage unavailable', 'bg-amber-400');
+    }
+
+    editor.addEventListener('input', () => {
+      updateCount();
+      setSaveState('Saving…', 'bg-amber-400');
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        try {
+          localStorage.setItem(storageKey, editor.value);
+          setSaveState('Saved on this device', 'bg-emerald-400');
+        } catch {
+          setSaveState('Could not save in this browser', 'bg-rose-400');
+        }
+      }, 180);
+    });
+
+    document.getElementById('clear-button').addEventListener('click', () => {
+      if (!editor.value || confirm('Clear all saved text from this browser?')) {
+        editor.value = '';
+        try { localStorage.removeItem(storageKey); } catch { /* Storage may be disabled. */ }
+        updateCount();
+        setSaveState('Saved on this device', 'bg-emerald-400');
+        editor.focus();
+      }
+    });
+
+    document.getElementById('download-button').addEventListener('click', () => {
+      const file = new Blob([editor.value], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'note.txt';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'x') {
+        event.preventDefault();
+        document.getElementById('clear-button').click();
+      }
+    });
+  </script>
+</body>
+</html>
