@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#071329">
   <meta name="description" content="A quiet, private writing space that saves your text in this browser.">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>Text Page — A quiet place to write</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -39,9 +42,19 @@
           <span class="block text-xs text-slate-400">A quiet place to write</span>
         </span>
       </a>
-      <div class="flex items-center gap-2 rounded-full border border-line bg-panel/80 px-3 py-2 text-xs text-slate-300 shadow-lg shadow-black/10" role="status" aria-live="polite">
-        <span id="save-dot" class="h-2 w-2 rounded-full bg-emerald-400"></span>
-        <span id="save-status">Saved on this device</span>
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <div class="flex items-center gap-2 rounded-full border border-line bg-panel/80 px-3 py-2 text-xs text-slate-300 shadow-lg shadow-black/10" role="status" aria-live="polite">
+          <span id="save-dot" class="h-2 w-2 rounded-full bg-emerald-400"></span>
+          <span id="save-status">Saved on this device</span>
+        </div>
+        <a id="sign-in" class="action-button hidden" href="/login" title="Sign in to keep your writing private to your account across devices">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" class="h-4 w-4"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Sign in
+        </a>
+        <div id="account" class="hidden items-center gap-2 rounded-full border border-line bg-panel/80 py-1 pl-3 pr-1 text-xs text-slate-300 shadow-lg shadow-black/10">
+          <span>Signed in as <strong id="account-name" class="font-semibold text-white"></strong></span>
+          <a class="action-button action-button-muted !min-h-0 !rounded-full !px-3 !py-1.5" href="/outpost.goauthentik.io/sign_out">Sign out</a>
+        </div>
       </div>
     </header>
 
@@ -71,7 +84,7 @@
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" class="h-4 w-4 text-sky-300"><path d="M7 3.75h7l5 5v11.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 4v5h5M8.5 13h7M8.5 16.5h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
               Untitled note
             </div>
-            <span class="text-xs text-slate-500">Only you can see this browser’s saved text</span>
+            <span id="privacy-hint" class="text-xs text-slate-500">Only you can see this browser’s saved text</span>
           </div>
           <label class="sr-only" for="editor">Your note</label>
           <textarea id="editor" class="block min-h-[48vh] w-full resize-y bg-transparent px-5 py-6 text-[16px] leading-8 text-slate-100 outline-none placeholder:text-slate-500 focus:ring-0 sm:min-h-[52vh] sm:px-7 sm:py-8 sm:text-lg" placeholder="Start wherever you are…" spellcheck="true"></textarea>
@@ -80,7 +93,7 @@
             <span><kbd>⌘</kbd><span class="mx-1">/</span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd> to clear</span>
           </div>
         </div>
-        <p class="mt-4 text-center text-xs leading-5 text-slate-500">Your writing is saved locally in this browser. It isn’t sent to a server.</p>
+        <p id="storage-note" class="mt-4 text-center text-xs leading-5 text-slate-500">Your writing is saved locally in this browser. It isn’t sent to a server. Sign in to keep it in your private account instead.</p>
       </section>
     </main>
 
@@ -95,7 +108,14 @@
     const saveStatus = document.getElementById('save-status');
     const saveDot = document.getElementById('save-dot');
     const writingCount = document.getElementById('writing-count');
+    const signIn = document.getElementById('sign-in');
+    const account = document.getElementById('account');
+    const accountName = document.getElementById('account-name');
+    const privacyHint = document.getElementById('privacy-hint');
+    const storageNote = document.getElementById('storage-note');
     const storageKey = 'textContent';
+    // mode: 'local' (browser only) or 'account' (private note on the server, never cached in localStorage)
+    let mode = 'local';
     let saveTimer;
 
     function updateCount() {
@@ -109,33 +129,129 @@
       saveDot.className = `h-2 w-2 rounded-full ${color}`;
     }
 
-    try {
-      editor.value = localStorage.getItem(storageKey) || '';
+    function savedLabel() {
+      return mode === 'account' ? 'Saved to your account' : 'Saved on this device';
+    }
+
+    function readLocal() {
+      try { return localStorage.getItem(storageKey) || ''; } catch { return null; }
+    }
+
+    async function api(path, options = {}) {
+      // redirect: 'manual' so an expired Authentik session shows up as "not signed in"
+      // instead of following a redirect to the login page.
+      const response = await fetch(path, { credentials: 'same-origin', redirect: 'manual', cache: 'no-store', ...options });
+      if (response.type === 'opaqueredirect' || response.status === 401) {
+        const error = new Error('signed-out');
+        error.signedOut = true;
+        throw error;
+      }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    }
+
+    async function saveAccountNote(content) {
+      await api('/api/note', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content })
+      });
+    }
+
+    function showSignedOut(canSignIn) {
+      signIn.classList.toggle('hidden', !canSignIn);
+      signIn.classList.toggle('inline-flex', canSignIn);
+      account.classList.add('hidden');
+      account.classList.remove('flex');
+    }
+
+    async function enterAccountMode(user) {
+      const local = readLocal() || '';
+      const remote = await api('/api/note');
+      mode = 'account';
+      let content = remote.content || '';
+      if (!content && local.trim()) {
+        // First sign-in: bring this browser's note into the account once.
+        content = local;
+        await saveAccountNote(content);
+      }
+      editor.value = content;
       updateCount();
-    } catch {
+      accountName.textContent = user.name || user.username;
+      account.classList.remove('hidden');
+      account.classList.add('flex');
+      signIn.classList.add('hidden');
+      signIn.classList.remove('inline-flex');
+      privacyHint.textContent = 'Private to your account';
+      storageNote.textContent = 'Signed in: your writing is saved privately to your account and is not stored in this browser.';
+      setSaveState(savedLabel(), 'bg-emerald-400');
+    }
+
+    // 1) Show the browser-only note immediately.
+    const initial = readLocal();
+    if (initial === null) {
       setSaveState('Browser storage unavailable', 'bg-amber-400');
+    } else {
+      editor.value = initial;
+    }
+    updateCount();
+
+    // 2) If served by the Text Page server, check whether the visitor is signed in.
+    (async () => {
+      if (!location.protocol.startsWith('http')) return; // opened as a local file
+      try {
+        const user = await api('/api/me');
+        await enterAccountMode(user);
+      } catch (error) {
+        showSignedOut(Boolean(error.signedOut));
+      }
+    })();
+
+    async function persist() {
+      const value = editor.value;
+      if (mode === 'account') {
+        try {
+          await saveAccountNote(value);
+          if (value === editor.value) setSaveState(savedLabel(), 'bg-emerald-400');
+        } catch (error) {
+          if (error.signedOut) {
+            setSaveState('Signed out – sign in again to save', 'bg-rose-400');
+            showSignedOut(true);
+          } else {
+            setSaveState('Could not save – will retry', 'bg-rose-400');
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(persist, 5000);
+          }
+        }
+        return;
+      }
+      try {
+        localStorage.setItem(storageKey, value);
+        setSaveState(savedLabel(), 'bg-emerald-400');
+      } catch {
+        setSaveState('Could not save in this browser', 'bg-rose-400');
+      }
     }
 
     editor.addEventListener('input', () => {
       updateCount();
       setSaveState('Saving…', 'bg-amber-400');
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => {
-        try {
-          localStorage.setItem(storageKey, editor.value);
-          setSaveState('Saved on this device', 'bg-emerald-400');
-        } catch {
-          setSaveState('Could not save in this browser', 'bg-rose-400');
-        }
-      }, 180);
+      saveTimer = setTimeout(persist, mode === 'account' ? 600 : 180);
     });
 
     document.getElementById('clear-button').addEventListener('click', () => {
-      if (!editor.value || confirm('Clear all saved text from this browser?')) {
+      const where = mode === 'account' ? 'your account' : 'this browser';
+      if (!editor.value || confirm(`Clear all saved text from ${where}?`)) {
         editor.value = '';
-        try { localStorage.removeItem(storageKey); } catch { /* Storage may be disabled. */ }
         updateCount();
-        setSaveState('Saved on this device', 'bg-emerald-400');
+        if (mode === 'account') {
+          clearTimeout(saveTimer);
+          persist();
+        } else {
+          try { localStorage.removeItem(storageKey); } catch { /* Storage may be disabled. */ }
+          setSaveState(savedLabel(), 'bg-emerald-400');
+        }
         editor.focus();
       }
     });
@@ -155,6 +271,10 @@
         event.preventDefault();
         document.getElementById('clear-button').click();
       }
+    });
+
+    window.addEventListener('beforeunload', (event) => {
+      if (saveStatus.textContent === 'Saving…') event.preventDefault();
     });
   </script>
 </body>

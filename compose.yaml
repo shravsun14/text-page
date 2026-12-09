@@ -1,0 +1,67 @@
+# Text Page — https://text.shravsun.com
+# Public page: signed-out visitors save to their browser (localStorage).
+# Only /login, /api and the Authentik outpost paths go through Authentik, so
+# signed-in users get a private note stored in ./data/notes/.
+# Start/update:  docker compose up -d --build
+networks:
+  proxy:
+    external: true
+
+services:
+  text-page:
+    build: .
+    image: text-page:local
+    container_name: text-page
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./data:/data
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.text.loadbalancer.server.port=8080"
+
+      # ── Public routers: the page itself, no login required ────────────────
+      # Client-sent X-authentik-* headers are blanked so they can't be forged.
+      - "traefik.http.middlewares.text-strip-auth.headers.customrequestheaders.X-authentik-uid="
+      - "traefik.http.middlewares.text-strip-auth.headers.customrequestheaders.X-authentik-username="
+      - "traefik.http.middlewares.text-strip-auth.headers.customrequestheaders.X-authentik-name="
+      - "traefik.http.middlewares.text-strip-auth.headers.customrequestheaders.X-authentik-email="
+      - "traefik.http.routers.text.rule=Host(`text.shravsun.com`)"
+      - "traefik.http.routers.text.entrypoints=web"
+      - "traefik.http.routers.text.middlewares=text-strip-auth"
+      - "traefik.http.routers.text.service=text"
+      - "traefik.http.routers.text.priority=10"
+      - "traefik.http.routers.text-secure.rule=Host(`text.shravsun.com`)"
+      - "traefik.http.routers.text-secure.entrypoints=websecure"
+      - "traefik.http.routers.text-secure.tls.certresolver=cloudflare"
+      - "traefik.http.routers.text-secure.middlewares=text-strip-auth"
+      - "traefik.http.routers.text-secure.service=text"
+      - "traefik.http.routers.text-secure.priority=10"
+
+      # ── Private routers: sign-in + account API through Authentik ──────────
+      - "traefik.http.routers.text-auth.rule=Host(`text.shravsun.com`) && (PathPrefix(`/api`) || Path(`/login`) || PathPrefix(`/outpost.goauthentik.io`))"
+      - "traefik.http.routers.text-auth.entrypoints=web"
+      - "traefik.http.routers.text-auth.middlewares=authentik-auth@file"
+      - "traefik.http.routers.text-auth.service=text"
+      - "traefik.http.routers.text-auth.priority=20"
+      - "traefik.http.routers.text-auth-secure.rule=Host(`text.shravsun.com`) && (PathPrefix(`/api`) || Path(`/login`) || PathPrefix(`/outpost.goauthentik.io`))"
+      - "traefik.http.routers.text-auth-secure.entrypoints=websecure"
+      - "traefik.http.routers.text-auth-secure.tls.certresolver=cloudflare"
+      - "traefik.http.routers.text-auth-secure.middlewares=authentik-auth@file"
+      - "traefik.http.routers.text-auth-secure.service=text"
+      - "traefik.http.routers.text-auth-secure.priority=20"
+
+      # Locally built image — nothing for Watchtower to pull
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -1,2 +1,6 @@
 .DS_Store
 .env
+__pycache__/
+
+# Docker data volume (private account notes)
+/data/
